@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- @scry.entry
+id: code.mortgage-rate-compare-page~b301cda4
+kind: code
+status: active
+weight: 0.6
+tags: ["topic:mortgage", "mortgage", "topic:amortization", "amortization", "topic:calculator", "calculator", "scope:single-file-page", "mortgage-compare", "worker-001", "drawdown-style"]
+summary: >
+  Single-file mortgage rate comparison page. Two interest rates side by side for
+  one loan: monthly principal-and-interest payment, total interest, payoff date,
+  a line chart of remaining balance, cumulative interest and cumulative principal
+  for both rates, a year-by-year amortization table that expands to months, and a
+  toggle that keeps paying Rate A's payment on Rate B. Styled after the local
+  drawdown-planner page (Figtree, same palettes, left control rail). Defaults are
+  numbers only: 348,000 balance, 30 years, 7.8 percent versus 7.125 percent.
+  Local only, not published. Also: mortgage rate comparison, refinance compare,
+  amortization schedule, payment calculator, 7.8 vs 7.125, index drawdown style,
+  mortgage-planner, rate buydown, credit score rate.
+rationale: >
+  The originator wanted to see what the payment and payoff look like at two
+  rates, with their own rates typed in, in the look of the drawdown planner.
+applies: >
+  comparing two mortgage rates, changing the mortgage page, checking payment
+  math, restyling the mortgage planner, publishing the mortgage page
+seeded_questions:
+  - "Where is the mortgage rate comparison page?"
+  - "How much do I save at 7.125 versus 7.8?"
+  - "mortgage planner amortization chart"
+  - "mortgage-planner index.html"
+@scry.entry.end -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Compare two mortgage rates: monthly payment, total interest, payoff date, balance and interest over time.">
+<title>Mortgage Rate Comparison</title>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: control rail on the left, readout + chart on the right; stacks to one column on phones. */
+:root {
+  --bg: #f1f6f9; --surface: #ffffff; --ink: #0f2436; --muted: #577085; --line: #d3dee7;
+  --balance: #1f5fb8; --balance-fill: rgba(31,95,184,.12);
+  --draw: #0a8aa6; --draw-fill: rgba(10,138,166,.12);
+  --warn: #c23b3b;
+  --font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: var(--font-body);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b1520; --surface: #111e2c; --ink: #e2edf5; --muted: #8ea6b9; --line: #23364a;
+  --balance: #6aa8ff; --balance-fill: rgba(106,168,255,.15); --draw: #3cc8e2; --draw-fill: rgba(60,200,226,.14); --warn: #f07a7a;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0b1520; --surface: #111e2c; --ink: #e2edf5; --muted: #8ea6b9; --line: #23364a;
+  --balance: #6aa8ff; --balance-fill: rgba(106,168,255,.15); --draw: #3cc8e2; --draw-fill: rgba(60,200,226,.14); --warn: #f07a7a;
+  color-scheme: dark }
+
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin-bottom: 22px; align-items: start; }
+header .sub { grid-column: 1; }
+h1 { font-size: 1.7rem; font-weight: 700; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; max-width: 65ch; }
+.theme { grid-row: 1 / span 2; grid-column: 2; display: grid; place-items: center; width: 44px; height: 44px; font: 500 1rem var(--font-body);
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; padding: 0; }
+.theme:hover { background: var(--line); }
+.theme svg, .exp svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.controls { display: grid; gap: 18px; }
+.ctl { display: grid; gap: 6px; }
+.ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ctl label, .ctl .lbl { font-weight: 600; font-size: .9rem; }
+.hint { color: var(--muted); font-size: .8rem; }
+input[type=range] { width: 100%; height: 28px; font-size: 1rem; accent-color: var(--balance); }
+.fld { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; }
+.fld:focus-within { outline: 2px solid var(--balance); outline-offset: 2px; }
+.fld .aff { color: var(--muted); font-weight: 600; }
+.fld input { flex: 1; min-width: 0; box-sizing: border-box; font: 500 1rem var(--font-data); font-variant-numeric: tabular-nums; color: var(--ink);
+  background: transparent; border: 0; outline: 0; padding: 8px 0; }
+.rA .fld { border-left: 4px solid var(--balance); }
+.rB .fld { border-left: 4px solid var(--draw); }
+button:focus-visible { outline: 2px solid var(--balance); outline-offset: 2px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.seg button { font: 500 1rem var(--font-body); color: var(--muted); background: transparent; border: 0; padding: 8px 6px; cursor: pointer; line-height: 1.25; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--balance); color: var(--surface); }
+.seg.seg4 { grid-template-columns: repeat(4, 1fr); }
+
+.main { display: grid; gap: 20px; min-width: 0; }
+.main > * { min-width: 0; max-width: 100%; }
+.now { display: grid; gap: 4px; }
+.eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; font-weight: 600; color: var(--muted); }
+.big { font: 600 clamp(1.9rem, 5vw, 2.6rem)/1.1 var(--font-data); font-variant-numeric: tabular-nums; color: var(--draw); }
+.big.neg { color: var(--warn); }
+.now p { margin: 0; color: var(--muted); }
+.now p b { color: var(--ink); font-weight: 600; }
+.cmp { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line);
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cmp > div { background: var(--surface); padding: 10px 12px; display: grid; gap: 2px; align-content: center; font-variant-numeric: tabular-nums; }
+.cmp b { font: 600 1.02rem var(--font-data); }
+.cmp small { color: var(--muted); font-size: .76rem; }
+.cmp .head { padding-block: 8px; }
+.cmp .hA { color: var(--balance); } .cmp .hB { color: var(--draw); }
+.cmp .neg b { color: var(--warn); } .cmp .pos b { color: var(--draw); }
+@media (max-width: 560px) { .cmp > div { padding: 9px 8px; } .cmp b { font-size: .92rem; } .cmp small { font-size: .7rem; } }
+.keep { display: grid; gap: 2px; border-left: 4px solid var(--draw); }
+.keep p { margin: 0; color: var(--muted); } .keep p b { color: var(--ink); font-weight: 600; }
+
+.chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: center; margin-bottom: 8px; }
+.chart-head h2 { font-size: 1rem; margin: 0; }
+.chart-head .seg { min-width: min(100%, 340px); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .82rem; color: var(--muted); margin-bottom: 6px; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 0; border-top: 3px solid; display: inline-block; }
+.sw.dash { border-top-style: dashed; } .sw.dot { border-top-style: dotted; }
+.chart-box { width: 100%; min-width: 0; }
+svg.chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+svg.chart text { font-family: var(--font-data); font-size: var(--fs, 11px); fill: var(--muted); }
+.readout { margin-top: 8px; display: grid; gap: 2px; font: .85rem var(--font-data); font-variant-numeric: tabular-nums; color: var(--muted); min-height: 3.2em; }
+.readout b { color: var(--ink); font-weight: 600; }
+.readout .rA b.n { color: var(--balance); } .readout .rB b.n { color: var(--draw); }
+
+.mbar { display: none; }
+@media (max-width: 820px) {
+  .mbar { display: flex; flex-wrap: wrap; gap: 2px 14px; justify-content: space-between; align-items: baseline;
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; margin-bottom: 14px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+    font: .9rem var(--font-data); font-variant-numeric: tabular-nums; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+  .mbar b { color: var(--draw); font-size: 1.05rem; } .mbar .a { color: var(--balance); } .mbar .neg { color: var(--warn); }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  h1 { font-size: 1.4rem; }
+  .panel { padding: 14px; }
+}
+details summary { cursor: pointer; font-weight: 600; }
+.table-box { overflow-x: auto; margin-top: 10px; max-width: 100%; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font: .84rem var(--font-data); font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 600; font-family: var(--font-body); }
+th.hA { color: var(--balance); } th.hB { color: var(--draw); }
+tr.grp th { text-align: center; border-bottom: 0; padding-bottom: 0; }
+tr.sub td { color: var(--muted); background: var(--bg); }
+.exp { display: inline-flex; align-items: center; gap: 4px; font: 500 1rem var(--font-body); color: var(--ink); background: transparent; border: 0; padding: 2px 4px; cursor: pointer; border-radius: 6px; }
+.exp svg { width: 16px; height: 16px; transition: transform .15s; }
+.exp[aria-expanded="true"] svg { transform: rotate(90deg); }
+.foot { color: var(--muted); font-size: .8rem; max-width: 75ch; margin: 20px 0 0; }
+@media (prefers-reduced-motion: reduce) { .exp svg { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Mortgage Rate Comparison</h1>
+    <p class="sub">Put two interest rates on the same loan. See the payment, the interest and the payoff date for each, and how the balance falls over time. Everything recalculates as you type.</p>
+    <button type="button" class="theme" id="theme" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 24 24" aria-hidden="true" id="icoMoon"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" id="icoSun" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+  </header>
+
+  <div class="mbar" id="mbar" aria-live="polite"></div>
+
+  <div class="grid">
+    <aside class="panel controls" aria-label="Loan and rates">
+      <div class="ctl">
+        <div class="ctl-head"><label for="bal">Loan balance</label></div>
+        <div class="fld"><span class="aff">$</span><input id="bal" type="text" inputmode="numeric" autocomplete="off" value="348,000"></div>
+        <input id="balR" type="range" min="50000" max="1500000" step="1000" value="348000" aria-label="Loan balance slider">
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="yrs">Term</label></div>
+        <div class="fld"><input id="yrs" type="text" inputmode="numeric" autocomplete="off" value="30"><span class="aff">years</span></div>
+        <input id="yrsR" type="range" min="5" max="40" step="1" value="30" aria-label="Term slider">
+      </div>
+      <div class="ctl rA">
+        <div class="ctl-head"><label for="rA">Rate A</label></div>
+        <div class="fld"><input id="rA" type="text" inputmode="decimal" autocomplete="off" value="7.8"><span class="aff">%</span></div>
+        <input id="rAR" type="range" min="0" max="12" step="0.125" value="7.8" aria-label="Rate A slider">
+      </div>
+      <div class="ctl rB">
+        <div class="ctl-head"><label for="rB">Rate B</label></div>
+        <div class="fld"><input id="rB" type="text" inputmode="decimal" autocomplete="off" value="7.125"><span class="aff">%</span></div>
+        <input id="rBR" type="range" min="0" max="12" step="0.125" value="7.125" aria-label="Rate B slider">
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="ext">Extra payment each month</label></div>
+        <div class="fld"><span class="aff">$</span><input id="ext" type="text" inputmode="numeric" autocomplete="off" value="0"></div>
+        <input id="extR" type="range" min="0" max="3000" step="25" value="0" aria-label="Extra payment slider">
+        <span class="hint">Goes straight to principal, at both rates.</span>
+      </div>
+      <div class="ctl">
+        <div class="ctl-head"><label for="esc">Escrow each month</label></div>
+        <div class="fld"><span class="aff">$</span><input id="esc" type="text" inputmode="numeric" autocomplete="off" value="0"></div>
+        <input id="escR" type="range" min="0" max="3000" step="25" value="0" aria-label="Escrow slider">
+        <span class="hint">Taxes and insurance. Shown on its own line; it never changes principal or interest.</span>
+      </div>
+      <div class="ctl">
+        <span class="lbl" id="keepLbl">Rate B payment</span>
+        <div class="seg" role="group" aria-labelledby="keepLbl">
+          <button type="button" id="keepOff" aria-pressed="true">Its own</button>
+          <button type="button" id="keepOn" aria-pressed="false">Keep paying A's</button>
+        </div>
+        <span class="hint">Keeping Rate A's payment at the lower rate pays the loan off sooner.</span>
+      </div>
+    </aside>
+
+    <section class="main">
+      <div class="panel now">
+        <span class="eyebrow" id="nowLbl">Rate B vs Rate A, principal and interest</span>
+        <div class="big" id="nowBig"></div>
+        <p id="nowLine"></p>
+      </div>
+      <div class="cmp" id="cmp"></div>
+      <div class="panel keep" id="keepBox" hidden></div>
+
+      <div class="panel">
+        <div class="chart-head">
+          <h2>Over the life of the loan</h2>
+          <div class="seg seg4" role="group" aria-label="Chart view" id="viewSeg">
+            <button type="button" data-v="bal" aria-pressed="true">Balance</button>
+            <button type="button" data-v="int" aria-pressed="false">Interest</button>
+            <button type="button" data-v="pri" aria-pressed="false">Principal</button>
+            <button type="button" data-v="all" aria-pressed="false">All</button>
+          </div>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div class="chart-box"><svg class="chart" id="chart" viewBox="0 0 760 360" role="img" aria-label="Loan balance, interest paid and principal paid over time at both rates"></svg></div>
+        <div class="readout" id="readout">Hover or tap the chart for the values at a point in time.</div>
+      </div>
+
+      <details class="panel">
+        <summary>Year-by-year amortization table</summary>
+        <div class="table-box"><table id="tbl"></table></div>
+      </details>
+    </section>
+  </div>
+
+  <p class="foot">Fixed-rate loan, payments at the end of each month, interest charged monthly on the remaining balance. Payoff dates count from next month. No taxes, insurance, mortgage insurance, fees or points are included in principal and interest; escrow is only added to the monthly total. This is an estimate, not financial advice.</p>
+</div>
+<script>
+// ENGINE-START
+// Fixed-rate loan math. Rates are annual percent (7.8 means 7.8%). Payments at the end of each month.
+function monthlyPayment(P, ratePct, years) {
+  const n = Math.round(years * 12), r = ratePct / 1200;
+  if (n <= 0 || P <= 0) return 0;
+  const raw = r === 0 ? P / n : P * r / (1 - Math.pow(1 + r, -n));
+  return Math.round(raw * 100) / 100;           // lenders quote the payment to the cent
+}
+// Month-by-month schedule. opts.pay replaces the scheduled payment; opts.extra is added on top of it.
+function amortize(P, ratePct, years, opts) {
+  opts = opts || {};
+  const r = ratePct / 1200, extra = opts.extra || 0;
+  const payment = opts.pay != null ? opts.pay : monthlyPayment(P, ratePct, years);
+  const rows = []; let bal = P, cumI = 0, cumP = 0, stuck = false;
+  const nSched = Math.round(years * 12), cap = Math.max(1200, nSched + 1);
+  for (let m = 1; m <= cap && bal > 0.005; m++) {
+    const interest = bal * r;
+    const pay = payment + extra;
+    if (pay <= interest + 1e-9 && r > 0) { stuck = true; break; }   // payment never reduces the balance
+    // The scheduled payment is rounded to the cent, so the last scheduled payment takes whatever balance is left.
+    const principal = (opts.pay == null && m === nSched) ? bal : Math.min(bal, pay - interest);
+    bal = bal - principal; if (bal < 0.005) bal = 0;
+    cumI += interest; cumP += principal;
+    rows.push({ m, interest, principal, paid: interest + principal, balance: bal, cumI, cumP });
+  }
+  const last = rows.length ? rows[rows.length - 1] : { cumI: 0, cumP: 0 };
+  return { P, payment, extra, rows, months: rows.length, stuck,
+    totalInterest: last.cumI, totalPrincipal: last.cumP, totalPaid: last.cumI + last.cumP };
+}
+// State of a schedule after month m (m = 0 is the start; past the payoff month it stays at the end).
+function stateAt(s, m) {
+  if (m <= 0 || !s.rows.length) return { balance: s.P, cumI: 0, cumP: 0 };
+  const row = s.rows[Math.min(m, s.rows.length) - 1];
+  return { balance: row.balance, cumI: row.cumI, cumP: row.cumP };
+}
+// ENGINE-END
+(() => {
+  const $ = id => document.getElementById(id);
+  const S = { view: "bal", keep: false };
+  const KEY = "mortgage-v1";
+  const FIELDS = ["bal", "yrs", "rA", "rB", "ext", "esc"];
+  try { const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (s) { for (const k of FIELDS) if (s[k] != null) $(k).value = s[k];
+      if (s.keep) S.keep = true; if (s.view) S.view = s.view; } } catch (e) {}
+
+  const usd0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const short = v => { const a = Math.abs(v);
+    if (a >= 1e6) return "$" + (v / 1e6).toFixed(2).replace(/\.?0+$/, "") + "M";
+    if (a >= 1e3) return "$" + Math.round(v / 1e3) + "k";
+    return "$" + Math.round(v); };
+  const signed = (v, f) => (v < -0.005 ? "\u2212" : v > 0.005 ? "+" : "") + f.format(Math.abs(v));
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const NOW = new Date();
+  const dateOf = m => { const d = new Date(NOW.getFullYear(), NOW.getMonth() + m, 1); return MON[d.getMonth()] + " " + d.getFullYear(); };
+  const span = m => { const y = Math.floor(m / 12), r = m % 12; return y + " yr " + r + " mo"; };
+  const digits = v => +String(v).replace(/\D/g, "") || 0;
+  const commas = v => { const d = String(v).replace(/\D/g, "").replace(/^0+(?=\d)/, ""); return d ? (+d).toLocaleString("en-US") : ""; };
+  const dec = v => { const n = parseFloat(String(v).replace(",", ".")); return isFinite(n) ? Math.min(30, Math.max(0, n)) : 0; };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  let queued = false;
+  function render() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; draw(); }); }
+
+  // A text field and its slider stay in step: typing moves the slider, the slider rewrites the field.
+  function pair(id, kind) {
+    const box = $(id), sl = $(id + "R");
+    const fromBox = () => { const v = kind === "dec" ? dec(box.value) : digits(box.value); sl.value = v; };
+    if (kind === "money") box.value = commas(box.value) || "0";
+    fromBox();
+    box.addEventListener("input", () => {
+      if (kind === "money") {
+        const caret = box.selectionStart ?? box.value.length;
+        const before = box.value.slice(0, caret).replace(/\D/g, "").length;
+        box.value = commas(box.value);
+        let pos = 0, seen = 0;
+        while (pos < box.value.length && seen < before) { if (/\d/.test(box.value[pos])) seen++; pos++; }
+        try { box.setSelectionRange(pos, pos); } catch (err) {}
+      } else if (kind === "int") box.value = box.value.replace(/\D/g, "");
+      else box.value = box.value.replace(",", ".").replace(/[^\d.]/g, "").replace(/^(\d*\.\d*)\..*$/, "$1");
+      fromBox(); render(); });
+    box.addEventListener("blur", () => { if (!box.value || box.value === ".") box.value = "0"; render(); });
+    sl.addEventListener("input", () => { box.value = kind === "money" ? commas(+sl.value) || "0" : String(+sl.value); render(); });
+  }
+
+  function setTheme(t) { document.documentElement.setAttribute("data-theme", t);
+    const dark = t === "dark"; $("icoMoon").hidden = dark; $("icoSun").hidden = !dark;
+    try { localStorage.setItem("mortgage-theme", t); } catch (e) {} }
+  const isDark = () => (document.documentElement.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+  let saved = null; try { saved = localStorage.getItem("mortgage-theme"); } catch (e) {}
+  if (saved) setTheme(saved); else { $("icoMoon").hidden = isDark(); $("icoSun").hidden = !isDark(); }
+  $("theme").addEventListener("click", () => { setTheme(isDark() ? "light" : "dark"); render(); });
+
+  function read() {
+    return { P: digits($("bal").value), yrs: clamp(digits($("yrs").value) || 30, 1, 50),
+      rA: dec($("rA").value), rB: dec($("rB").value), ext: digits($("ext").value), esc: digits($("esc").value), keep: S.keep };
+  }
+  let D = null;   // the numbers behind the current screen
+  function compute() {
+    const p = read();
+    const A = amortize(p.P, p.rA, p.yrs, { extra: p.ext });
+    const Bown = amortize(p.P, p.rB, p.yrs, { extra: p.ext });
+    const B = p.keep ? amortize(p.P, p.rB, p.yrs, { pay: A.payment, extra: p.ext }) : Bown;
+    return { p, A, B, Bown, total: Math.max(p.yrs * 12, A.months, B.months) };
+  }
+
+  function cell(cls, html) { return `<div class="${cls || ""}">${html}</div>`; }
+  function diffCell(v, f, goodWhenNeg) { const good = goodWhenNeg ? v < -0.005 : v > 0.005, bad = goodWhenNeg ? v > 0.005 : v < -0.005;
+    return cell(good ? "pos" : bad ? "neg" : "", `<b>${signed(v, f)}</b>`); }
+
+  function renderReadout(d) {
+    const { p, A, B, Bown } = d;
+    const own = monthlyPayment(p.P, p.rA, p.yrs) - monthlyPayment(p.P, p.rB, p.yrs);
+    const big = $("nowBig"); big.classList.toggle("neg", own < -0.005);
+    big.textContent = Math.abs(own) < 0.005 ? "No difference" : usd2.format(Math.abs(own)) + " / mo " + (own > 0 ? "lower" : "higher");
+    $("nowLbl").textContent = "Rate B vs Rate A, principal and interest";
+    const di = A.totalInterest - B.totalInterest;
+    $("nowLine").innerHTML = `Over the loan, Rate B ${di >= 0 ? "pays" : "costs"} <b>${usd0.format(Math.abs(di))}</b> ${di >= 0 ? "less" : "more"} interest than Rate A` +
+      (B.months !== A.months ? ` and is paid off <b>${span(Math.abs(A.months - B.months))}</b> ${B.months < A.months ? "sooner" : "later"}.` : ".");
+    const mt = s => s.payment + p.ext + p.esc;
+    const sub = (s) => (p.ext || p.esc) ? `<small>${p.ext ? usd0.format(p.ext) + " extra" : ""}${p.ext && p.esc ? " + " : ""}${p.esc ? usd0.format(p.esc) + " escrow" : ""}</small>` : "<small>P&amp;I only</small>";
+    const row = (lbl, a, b, dv) => cell("", `<span class="eyebrow">${lbl}</span>`) + cell("", a) + cell("", b) + dv;
+    $("cmp").innerHTML =
+      cell("head", "") + cell("head hA", `<span class="eyebrow hA">Rate A</span><b>${p.rA}%</b>`) +
+      cell("head hB", `<span class="eyebrow hB">Rate B</span><b>${p.rB}%</b>`) + cell("head", `<span class="eyebrow">B vs A</span>`) +
+      row("Monthly P&amp;I", `<b>${usd2.format(A.payment)}</b>`, `<b>${usd2.format(B.payment)}</b>`, diffCell(B.payment - A.payment, usd2, true)) +
+      row("Monthly total", `<b>${usd2.format(mt(A))}</b>${sub()}`, `<b>${usd2.format(mt(B))}</b>${sub()}`, diffCell(mt(B) - mt(A), usd2, true)) +
+      row("Total interest", `<b>${usd0.format(A.totalInterest)}</b>`, `<b>${usd0.format(B.totalInterest)}</b>`, diffCell(B.totalInterest - A.totalInterest, usd0, true)) +
+      row("Total paid", `<b>${usd0.format(A.totalPaid)}</b><small>P&amp;I only</small>`, `<b>${usd0.format(B.totalPaid)}</b><small>P&amp;I only</small>`, diffCell(B.totalPaid - A.totalPaid, usd0, true)) +
+      row("Paid off", `<b>${A.stuck ? "never" : dateOf(A.months)}</b><small>${span(A.months)}</small>`, `<b>${B.stuck ? "never" : dateOf(B.months)}</b><small>${span(B.months)}</small>`,
+        cell(B.months < A.months ? "pos" : B.months > A.months ? "neg" : "", `<b>${B.months === A.months ? "same" : (B.months < A.months ? "\u2212" : "+") + span(Math.abs(B.months - A.months))}</b>`));
+    const kb = $("keepBox"); kb.hidden = !p.keep;
+    if (p.keep) { const sooner = Bown.months - B.months, saved = Bown.totalInterest - B.totalInterest;
+      kb.innerHTML = `<span class="eyebrow">Keep paying Rate A's payment at Rate B</span>` +
+        `<p>Paying <b>${usd2.format(A.payment + p.ext)}</b> a month at ${p.rB}% instead of ${usd2.format(Bown.payment + p.ext)} pays the loan off <b>${span(Math.max(0, sooner))} sooner</b> (${dateOf(B.months)}) and saves <b>${usd0.format(Math.max(0, saved))}</b> in interest compared with Rate B's own schedule.</p>`; }
+    const dm = B.payment - A.payment;
+    $("mbar").innerHTML = `<span class="a">A <b class="a">${usd0.format(A.payment)}</b></span><span>B <b>${usd0.format(B.payment)}</b></span><span class="${dm > 0.005 ? "neg" : ""}">${signed(dm, usd0)}/mo</span>`;
+  }
+
+  const niceMax = v => { if (v <= 0) return 1; const e = Math.pow(10, Math.floor(Math.log10(v)));
+    for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * e >= v) return m * e; return 10 * e; };
+  const VIEWS = { bal: [["balance", "Remaining balance", ""]], int: [["cumI", "Interest paid so far", ""]], pri: [["cumP", "Principal paid so far", ""]],
+    all: [["balance", "Remaining balance", ""], ["cumI", "Interest paid so far", "6 4"], ["cumP", "Principal paid so far", "2 3"]] };
+  let G = null;   // chart geometry for hover
+  function drawChart(d) {
+    const svg = $("chart"), { A, B, p, total } = d;
+    const W = Math.max(300, Math.round(svg.parentElement.clientWidth || 760));
+    const small = W < 520, H = small ? 260 : 360, L = small ? 46 : 64, R = small ? 12 : 20, T = 14, Bm = 34;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.setProperty("--fs", small ? "10px" : "11px");
+    const iw = W - L - R, ih = H - T - Bm, ms = VIEWS[S.view];
+    let top = 0; for (const [k] of ms) for (const s of [A, B]) top = Math.max(top, k === "balance" ? p.P : s.totalInterest * (k === "cumI") + s.totalPrincipal * (k === "cumP"));
+    const max = niceMax(top), x = m => L + m / total * iw, y = v => T + ih - v / max * ih;
+    let s = "";
+    for (let k = 0; k <= 4; k++) { const yy = T + ih - k * ih / 4;
+      s += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L - 8}" y="${yy + 4}" text-anchor="end">${short(max * k / 4)}</text>`; }
+    const slots = Math.max(4, Math.floor(iw / 40)), yrsTot = total / 12;
+    const step = [1, 2, 5, 10, 20].find(st => yrsTot / st <= slots) || 20;
+    for (let yr = 0; yr <= yrsTot + 1e-9; yr += step) s += `<text x="${x(yr * 12)}" y="${H - 12}" text-anchor="middle">${yr}</text>`;
+    s += `<text x="${W - R}" y="${H - 0.5}" text-anchor="end">years</text>`;
+    const line = (sched, key) => { let q = ""; for (let m = 0; m <= total; m++) q += (m ? "L" : "M") + x(m).toFixed(1) + " " + y(stateAt(sched, m)[key]).toFixed(1); return q; };
+    const cols = [[A, "var(--balance)", "var(--balance-fill)"], [B, "var(--draw)", "var(--draw-fill)"]];
+    for (const [k, , dash] of ms) for (const [sched, c, fill] of cols) { const q = line(sched, k);
+      if (S.view === "bal") s += `<path d="${q} L ${x(total)} ${T + ih} L ${L} ${T + ih} Z" fill="${fill}"/>`;
+      s += `<path d="${q}" fill="none" stroke="${c}" stroke-width="${dash ? 2 : 2.5}" ${dash ? `stroke-dasharray="${dash}"` : ""} stroke-linejoin="round"/>`; }
+    s += `<line id="hov" x1="0" x2="0" y1="${T}" y2="${T + ih}" stroke="var(--muted)" stroke-dasharray="3 3" visibility="hidden"/><g id="hovDots"></g>`;
+    svg.innerHTML = s; G = { W, L, iw, T, ih, max, total, x, y };
+    $("legend").innerHTML = cols.map(([, c], i) => `<span class="key"><span class="sw" style="color:${c}"></span>Rate ${"AB"[i]} (${i ? p.rB : p.rA}%)</span>`).join("") +
+      (S.view === "all" ? `<span class="key"><span class="sw" style="color:var(--muted)"></span>Balance</span><span class="key"><span class="sw dash" style="color:var(--muted)"></span>Interest paid</span><span class="key"><span class="sw dot" style="color:var(--muted)"></span>Principal paid</span>` : `<span class="key">${ms[0][1]}</span>`);
+  }
+
+  const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  const open = new Set();
+  function renderTable(d) {
+    const { A, B, total } = d, yrs = Math.ceil(total / 12);
+    const yv = (s, m, k) => stateAt(s, m)[k];
+    const tri = (s, a, b) => { const i = yv(s, b, "cumI") - yv(s, a, "cumI"), c = yv(s, b, "cumP") - yv(s, a, "cumP");
+      return `<td>${usd0.format(i)}</td><td>${usd0.format(c)}</td><td>${usd0.format(yv(s, b, "balance"))}</td>`; };
+    let h = `<thead><tr class="grp"><th></th><th colspan="3" class="hA">Rate A, ${d.p.rA}%</th><th colspan="3" class="hB">Rate B, ${d.p.rB}%</th></tr>` +
+      `<tr><th>Year</th><th>Interest</th><th>Principal</th><th>End balance</th><th>Interest</th><th>Principal</th><th>End balance</th></tr></thead><tbody>`;
+    for (let y = 1; y <= yrs; y++) { const a = (y - 1) * 12, b = Math.min(y * 12, total), on = open.has(y);
+      h += `<tr><td><button type="button" class="exp" data-y="${y}" aria-expanded="${on}" aria-label="Show the months of year ${y}">${CHEV}${y}</button></td>${tri(A, a, b)}${tri(B, a, b)}</tr>`;
+      for (let m = a + 1; m <= b; m++) { const mo = (s) => m > s.months ? '<td colspan="3">paid off</td>' : tri(s, m - 1, m);
+        h += `<tr class="sub" data-p="${y}" ${on ? "" : "hidden"}><td>${dateOf(m)}</td>${mo(A)}${mo(B)}</tr>`; } }
+    $("tbl").innerHTML = h + "</tbody>";
+  }
+  $("tbl").addEventListener("click", e => { const b = e.target.closest(".exp"); if (!b) return; const y = +b.dataset.y, on = b.getAttribute("aria-expanded") !== "true";
+    on ? open.add(y) : open.delete(y); b.setAttribute("aria-expanded", on);
+    $("tbl").querySelectorAll(`tr[data-p="${y}"]`).forEach(r => { r.hidden = !on; }); });
+
+  function hoverAt(clientX, pointerType) {
+    if (!G || !D) return; const svg = $("chart"), rect = svg.getBoundingClientRect();
+    const px = (clientX - rect.left) * G.W / rect.width;
+    const m = clamp(Math.round((px - G.L) / G.iw * G.total), 0, G.total), xx = G.x(m);
+    const h = $("hov"); h.setAttribute("x1", xx); h.setAttribute("x2", xx); h.setAttribute("visibility", "visible");
+    const keys = S.view === "all" ? ["balance", "cumI", "cumP"] : [S.view === "bal" ? "balance" : S.view === "int" ? "cumI" : "cumP"];
+    let dots = ""; [[D.A, "var(--balance)"], [D.B, "var(--draw)"]].forEach(([sc, c]) => keys.forEach(k => {
+      dots += `<circle cx="${xx}" cy="${G.y(stateAt(sc, m)[k])}" r="4" fill="${c}"/>`; }));
+    $("hovDots").innerHTML = dots;
+    const line = (sc, cls, nm) => { const t = stateAt(sc, m);
+      return `<span class="${cls}">${nm}: balance <b class="n">${usd0.format(t.balance)}</b> · interest paid <b>${usd0.format(t.cumI)}</b> · principal paid <b>${usd0.format(t.cumP)}</b></span>`; };
+    $("readout").innerHTML = `<span>Year <b>${Math.floor(Math.max(m - 1, 0) / 12) + 1}</b>, month <b>${m}</b>${m ? " · " + dateOf(m) : " · today"}</span>` +
+      line(D.A, "rA", `Rate A ${D.p.rA}%`) + line(D.B, "rB", `Rate B ${D.p.rB}%`);
+  }
+  const chart = $("chart");
+  chart.addEventListener("pointermove", e => hoverAt(e.clientX, e.pointerType));
+  chart.addEventListener("pointerdown", e => hoverAt(e.clientX, e.pointerType));
+  chart.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { const h = $("hov"); if (h) h.setAttribute("visibility", "hidden"); $("hovDots").innerHTML = ""; } });
+
+  function press(group, on) { group.forEach(([el, v]) => el.setAttribute("aria-pressed", String(v === on))); }
+  function draw() {
+    D = compute(); renderReadout(D); drawChart(D); renderTable(D);
+    press([[$("keepOff"), false], [$("keepOn"), true]], S.keep);
+    document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === S.view)));
+    try { const o = { keep: S.keep, view: S.view }; for (const k of FIELDS) o[k] = $(k).value; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+  }
+  $("keepOff").addEventListener("click", () => { S.keep = false; render(); });
+  $("keepOn").addEventListener("click", () => { S.keep = true; render(); });
+  document.querySelectorAll("#viewSeg button").forEach(b => b.addEventListener("click", () => { S.view = b.dataset.v; render(); }));
+  pair("bal", "money"); pair("yrs", "int"); pair("rA", "dec"); pair("rB", "dec"); pair("ext", "money"); pair("esc", "money");
+  if (window.ResizeObserver) new ResizeObserver(() => { if (D) drawChart(D); }).observe($("chart").parentElement);
+  window.__mortgage = { draw, get data() { return D; } };
+  draw();
+})();
+</script>
+</body>
+</html>
