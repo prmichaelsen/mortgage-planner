@@ -143,6 +143,22 @@ with sync_playwright() as pw:
                 pg.fill("#yrs", "5"); pg.wait_for_timeout(150)
                 check(pg.input_value("#off") == "60" and pg.get_attribute("#off", "max") == "60", "offset clamps to the loan term")
                 pg.fill("#yrs", "30"); pg.wait_for_timeout(100)
+            if name in ("phone", "desktop") and scheme == "light":
+                # ---- refi bar placement, and no page jump while it is dragged ----
+                pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_selector("#cmp b")
+                where = pg.evaluate("() => document.querySelector('#offsetBox').closest('aside') ? 'left' : 'main'")
+                check(where == ("left" if name == "desktop" else "main"), f"{tag}: refi bar sits in the {'left column' if name == 'desktop' else 'main column above the chart'} ({where})")
+                if name == "phone":
+                    check(pg.evaluate("() => document.querySelector('#offsetBox').nextElementSibling.querySelector('#chart') !== null"), f"{tag}: refi bar sits directly above the chart")
+                tops = pg.evaluate("""async () => { const o = document.querySelector('#off'), out = [];
+                    const pos = () => { const y = scrollY; return [o, document.querySelector('#chart')].map(e => Math.round(e.getBoundingClientRect().top + y)).join(','); };
+                    for (const v of [0, 1, 7, 60, 125, 240, 359, 360, 12, 0]) { o.value = v; o.dispatchEvent(new Event('input', {bubbles: true}));
+                      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); out.push(pos()); }
+                    return out; }""")
+                check(len(set(tops)) == 1, f"{tag}: refi bar and chart do not move while the bar is dragged {sorted(set(tops))}")
+                pg.fill("#cc", "6000"); pg.wait_for_timeout(150)
+                check("Year 0, month 0" in pg.inner_text("#offTxt") and pg.evaluate("document.querySelector('#offHint').style.minHeight") == "", f"{tag}: typing in another field releases the held heights")
+                pg.fill("#cc", "0"); pg.wait_for_timeout(100)
             # reset state before screenshots
             pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_selector("#cmp b")
             pg.click('#viewSeg button[data-v="all"]'); pg.wait_for_timeout(100)

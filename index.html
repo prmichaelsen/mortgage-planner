@@ -103,8 +103,10 @@ button:focus-visible { outline: 2px solid var(--balance); outline-offset: 2px; }
 .radio input:focus-visible { outline: 2px solid var(--balance); outline-offset: 2px; }
 
 .offset { display: grid; gap: 8px; border-left: 4px solid var(--draw); }
-.offset .ctl-head { flex-wrap: wrap; }
+.offset .ctl-head { display: grid; gap: 2px; }
 .offset label { font-weight: 600; font-size: 1rem; }
+.controls .offset { background: none; border: 0; border-radius: 0; padding: 0; }
+.controls .offset label { font-size: .9rem; }
 .offtxt { font: 600 1.05rem var(--font-data); font-variant-numeric: tabular-nums; color: var(--draw); }
 .offrow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 10px; align-items: center; }
 .offrow input[type=range] { height: 44px; margin: 0; accent-color: var(--draw); touch-action: pan-y; }
@@ -244,7 +246,7 @@ tr.sub td { color: var(--muted); background: var(--bg); }
 
     <section class="main">
       <div class="panel now">
-        <span class="eyebrow" id="nowLbl">Rate B vs Rate A, principal and interest</span>
+        <span class="eyebrow" id="nowLbl">New payment at Rate B vs Rate A, principal and interest</span>
         <div class="big" id="nowBig"></div>
         <p id="nowLine"></p>
       </div>
@@ -450,15 +452,15 @@ function calculateRefinanceAmortization(p) {
     const own = A.payment - Bown.payment;
     const big = $("nowBig"); big.classList.toggle("neg", own < -0.005);
     big.textContent = Math.abs(own) < 0.005 ? "No difference" : usd2.format(Math.abs(own)) + " / mo " + (own > 0 ? "lower" : "higher");
-    $("nowLbl").textContent = off ? "New payment at Rate B vs Rate A, principal and interest" : "Rate B vs Rate A, principal and interest";
+    $("nowLbl").textContent = "New payment at Rate B vs Rate A, principal and interest";
     const di = A.totalInterest - B.totalInterest;
     $("nowLine").innerHTML = `Over the loan, ${refi && off ? "refinancing to Rate B" : "Rate B"} ${di >= 0 ? "pays" : "costs"} <b>${usd0.format(Math.abs(di))}</b> ${di >= 0 ? "less" : "more"} interest than ${refi && off ? "keeping " : ""}Rate A` +
       (B.months !== A.months ? ` and is paid off <b>${span(Math.abs(A.months - B.months))}</b> ${B.months < A.months ? "sooner" : "later"}.` : ".");
     const mt = s => s.payment + p.ext + p.esc;
     const sub = (s) => (p.ext || p.esc) ? `<small>${p.ext ? usd0.format(p.ext) + " extra" : ""}${p.ext && p.esc ? " + " : ""}${p.esc ? usd0.format(p.esc) + " escrow" : ""}</small>` : "<small>P&amp;I only</small>";
-    const from = off && refi ? `<small>from ${dateOf(off)}</small>` : "";
+    const from = `<small>${off && refi ? "from " + dateOf(off) : "&nbsp;"}</small>`;
     const row = (lbl, a, b, dv) => cell("", `<span class="eyebrow">${lbl}</span>`) + cell("", a) + cell("", b) + dv;
-    const nm = off && refi ? ["Keep Rate A", "Refi to Rate B", "Refi vs keep"] : ["Rate A", "Rate B", "B vs A"];
+    const nm = ["Keep Rate A", "Refi to Rate B", "Refi vs keep"];   // same words at every offset, so the headings never re-wrap
     let be = "";
     if (d.breakEven != null) be = row("Break-even",
       `<b>\u2014</b><small>nothing to repay</small>`,
@@ -565,8 +567,23 @@ function calculateRefinanceAmortization(p) {
   chart.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { const h = $("hov"); if (h) h.setAttribute("visibility", "hidden"); $("hovDots").innerHTML = ""; } });
 
   function press(group, on) { group.forEach(([el, v]) => el.setAttribute("aria-pressed", String(v === on))); }
+  // While the refi bar is dragged, the text it rewrites keeps the tallest height it has reached, so a
+  // sentence that wraps onto a new line cannot push the page up and down. Any other change lets it shrink.
+  const HOLD = ["nowBig", "nowLine", "cmp", "offTxt", "offHint", "keepBox", "keepHint"];
+  // At the start of a drag the text is also laid out once for a refi in mid-loan (the longer wording), so
+  // even the first move does not jump.
+  let holdNext = false, holding = false, lastW = innerWidth;
+  function clearHold() { holding = false; for (const id of HOLD) $(id).style.minHeight = ""; }
+  function keepTallest() { for (const id of HOLD) { const el = $(id); if (!el.offsetHeight) continue;
+    const cs = getComputedStyle(el), pad = cs.boxSizing === "border-box" ? 0
+      : ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"].reduce((t, k) => t + parseFloat(cs[k]), 0);
+    el.style.minHeight = (el.offsetHeight - pad) + "px"; } }   // min-height is content height unless border-box
   function draw() {
+    const hold = holdNext; holdNext = false;
+    if (!hold) clearHold();
+    else if (!holding) { holding = true; const real = S.off; S.off = Math.max(1, Math.round(read().yrs * 6)); renderReadout(compute()); keepTallest(); S.off = real; }
     D = compute(); renderReadout(D); drawChart(D); renderTable(D);
+    if (hold) keepTallest();
     $("keepOff").checked = !S.keep; $("keepOn").checked = S.keep;
     document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === S.view)));
     try { const o = { keep: S.keep, view: S.view, off: S.off }; for (const k of FIELDS) o[k] = $(k).value; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
@@ -575,9 +592,15 @@ function calculateRefinanceAmortization(p) {
   $("keepOn").addEventListener("change", () => { S.keep = true; render(); });
   document.querySelectorAll("#viewSeg button").forEach(b => b.addEventListener("click", () => { S.view = b.dataset.v; render(); }));
   pair("bal", "money"); pair("yrs", "int"); pair("rA", "dec"); pair("rB", "dec"); pair("nt", "int"); pair("cc", "money"); pair("ext", "money"); pair("esc", "money");
-  $("off").addEventListener("input", () => { S.off = +$("off").value; render(); });
-  $("offMinus").addEventListener("click", () => { S.off = Math.max(0, S.off - 1); render(); });
-  $("offPlus").addEventListener("click", () => { S.off = S.off + 1; render(); });
+  $("off").addEventListener("input", () => { S.off = +$("off").value; holdNext = true; render(); });
+  $("offMinus").addEventListener("click", () => { S.off = Math.max(0, S.off - 1); holdNext = true; render(); });
+  $("offPlus").addEventListener("click", () => { S.off = S.off + 1; holdNext = true; render(); });
+  // Offset bar sits in the left column on desktop and above the chart on a phone, where the chart
+  // has to stay in view while dragging.
+  const offBox = $("offsetBox"), offHome = offBox.nextElementSibling, ntCtl = $("nt").closest(".ctl"), wide = matchMedia("(min-width: 821px)");
+  function placeOffset() { if (wide.matches) ntCtl.before(offBox); else offHome.before(offBox); clearHold(); }
+  wide.addEventListener("change", placeOffset); placeOffset();
+  addEventListener("resize", () => { if (innerWidth !== lastW) { lastW = innerWidth; clearHold(); } });   // phones fire resize on scroll
   if (window.ResizeObserver) new ResizeObserver(() => { if (D) drawChart(D); }).observe($("chart").parentElement);
   window.__mortgage = { draw, get data() { return D; } };
   draw();
