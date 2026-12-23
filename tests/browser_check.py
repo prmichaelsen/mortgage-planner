@@ -85,6 +85,64 @@ with sync_playwright() as pw:
                 ro = pg.inner_text("#readout")
                 check("Rate A" in ro and "Rate B" in ro and "month" in ro, f"hover readout shows both rates: {ro[:80]!r}")
                 pg.mouse.move(0, 0)
+            if name == "phone" and scheme == "light":
+                # ---- refinance offset bar ----
+                pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_selector("#cmp b")
+                check(pg.inner_text("#offLbl") == "When does the refi happen?", "offset bar is labelled 'When does the refi happen?'")
+                check(pg.input_value("#off") == "0" and "Year 0, month 0" in pg.inner_text("#offTxt"), "offset starts at 0 with year and month beside the bar")
+                check("both loans start together" in pg.inner_text("#offHint"), "offset 0 hint says both loans start together")
+                check(pg.get_attribute("#off", "max") == "360", "offset bar runs 0 to the loan term in months (360)")
+                sz = pg.evaluate("""() => { const r = document.querySelector('#off').getBoundingClientRect(), a = document.querySelector('#offPlus').getBoundingClientRect();
+                    return [r.height, a.width, a.height]; }""")
+                check(sz[0] >= 28 and sz[1] >= 40 and sz[2] >= 40, f"offset bar and step buttons are touch-sized {sz}")
+                # touch-style drag with the pointer: from the left end to the middle
+                pg.locator("#off").scroll_into_view_if_needed(); box = pg.locator("#off").bounding_box()
+                pg.mouse.move(box["x"] + 4, box["y"] + box["height"] / 2); pg.mouse.down()
+                pg.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] / 2, steps=8); pg.mouse.up(); pg.wait_for_timeout(150)
+                v = int(pg.input_value("#off"))
+                check(120 <= v <= 240, f"dragging the bar to the middle sets about month 180 (got {v})")
+                check(f"Year {v // 12}, month {v % 12}" in pg.inner_text("#offTxt"), "text beside the bar follows the drag")
+                check("Refi" in pg.text_content("#chart") and pg.locator("#chart line[stroke-dasharray=\"5 4\"]").count() == 1, "chart has the offset marker line")
+                # exact month: 60 -> year 5 month 0; payments against the formula
+                def bal_after(P, rate, n_paid, years=30):
+                    r = rate / 1200; n = years * 12; pay = round(P * r / (1 - (1 + r) ** -n), 2); b = P
+                    for _ in range(n_paid): b = b * (1 + r) - pay
+                    return b
+                pg.evaluate("() => { const o = document.querySelector('#off'); o.value = 60; o.dispatchEvent(new Event('input', {bubbles: true})); }"); pg.wait_for_timeout(150)
+                check("Year 5, month 0" in pg.inner_text("#offTxt"), "offset 60 reads Year 5, month 0")
+                b60 = bal_after(348000, 7.8, 60); r = 7.125 / 1200
+                pay = round(b60 * r / (1 - (1 + r) ** -360), 2)
+                txt = pg.inner_text("#cmp")
+                check(f"${pay:,.2f}" in txt and "$2,505.15" in txt, f"offset 60: new payment {pay:,.2f} on the Rate A balance after 60 months")
+                low = txt.lower(); check("keep rate a" in low and "refi to rate b" in low and "break-even" not in low, "offset 60 headings; no break-even without closing costs")
+                check(f"${b60:,.0f}" in pg.inner_text("#offHint"), f"hint names the balance moved to Rate B ({b60:,.0f})")
+                check("Refi to Rate B" in pg.text_content("#tbl"), "table header names the refinance path")
+                pg.click("#offPlus"); pg.wait_for_timeout(100)
+                check(pg.input_value("#off") == "61" and "Year 5, month 1" in pg.inner_text("#offTxt"), "plus button moves one month")
+                pg.click("#offMinus"); pg.click("#offMinus"); pg.wait_for_timeout(100)
+                check(pg.input_value("#off") == "59", "minus button moves one month back")
+                pg.evaluate("() => { const o = document.querySelector('#off'); o.value = 60; o.dispatchEvent(new Event('input', {bubbles: true})); }")
+                pg.fill("#cc", "6,000"); pg.fill("#nt", "25"); pg.wait_for_timeout(150)
+                txt = pg.inner_text("#cmp")
+                check("break-even" in txt.lower() and "after the refi" in txt, f"closing costs above 0 show a break-even row")
+                check(pg.input_value("#cc") == "6,000", "closing costs field formats with commas")
+                check("incl. closing costs" in txt, "total paid notes the closing costs")
+                # table: first Rate B payment row
+                pg.click("summary"); pg.click('.exp[data-y="6"]'); pg.wait_for_timeout(100)
+                check("first Rate B payment" in pg.inner_text("#tbl"), "year 6 months mark the first Rate B payment")
+                pg.click("summary")
+                # persistence: inputs come back, chart still opens on All
+                pg.click('#viewSeg button[data-v="int"]'); pg.wait_for_timeout(100)
+                pg.reload(); pg.wait_for_selector("#cmp b")
+                check(pg.input_value("#off") == "60" and pg.input_value("#cc") == "6,000" and pg.input_value("#nt") == "25", "offset, closing costs and new term survive a reload")
+                check(pg.get_attribute('#viewSeg button[data-v="all"]', "aria-pressed") == "true", "chart opens on All after the reload")
+                bad = pg.evaluate("""() => [...document.querySelectorAll('input, select, textarea, button')]
+                    .map(e => [e.id || e.className || e.tagName, parseFloat(getComputedStyle(e).fontSize)]).filter(x => x[1] < 16)""")
+                check(not bad, f"all controls still >= 16px with the refi controls {bad}")
+                # term shorter than the offset clamps it
+                pg.fill("#yrs", "5"); pg.wait_for_timeout(150)
+                check(pg.input_value("#off") == "60" and pg.get_attribute("#off", "max") == "60", "offset clamps to the loan term")
+                pg.fill("#yrs", "30"); pg.wait_for_timeout(100)
             # reset state before screenshots
             pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_selector("#cmp b")
             pg.click('#viewSeg button[data-v="all"]'); pg.wait_for_timeout(100)
@@ -92,6 +150,14 @@ with sync_playwright() as pw:
             check(ovf <= 0, f"{tag}: no sideways overflow ({ovf}px)")
             if shots and (scheme == "light" or name in ("phone", "desktop")):
                 pg.screenshot(path=str(shots / f"{name}-{scheme}.png"), full_page=True)
+            pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_selector("#cmp b")
+            pg.evaluate("() => { const o = document.querySelector('#off'); o.value = 60; o.dispatchEvent(new Event('input', {bubbles: true})); }")
+            pg.fill("#cc", "6000"); pg.wait_for_timeout(150)
+            pg.click("summary"); pg.click('.exp[data-y="6"]'); pg.wait_for_timeout(100)
+            ovf = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            check(ovf <= 0, f"{tag}: no sideways overflow with a refinance at month 60 ({ovf}px)")
+            if shots and (scheme == "light" or name in ("phone", "desktop")):
+                pg.screenshot(path=str(shots / f"refi-{name}-{scheme}.png"), full_page=True)
             ctx.close()
     b.close()
 print("\nFAILED" if fails else "\nALL PASSED"); sys.exit(1 if fails else 0)
