@@ -282,12 +282,12 @@ function stateAt(s, m) {
 // ENGINE-END
 (() => {
   const $ = id => document.getElementById(id);
-  const S = { view: "bal", keep: false };
+  const S = { view: "all", keep: false };
   const KEY = "mortgage-v1";
   const FIELDS = ["bal", "yrs", "rA", "rB", "ext", "esc"];
   try { const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s) { for (const k of FIELDS) if (s[k] != null) $(k).value = s[k];
-      if (s.keep) S.keep = true; if (s.view) S.view = s.view; } } catch (e) {}
+      if (s.keep) S.keep = true; } } catch (e) {}
 
   const usd0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
   const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });

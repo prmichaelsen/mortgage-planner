@@ -38,6 +38,7 @@ with sync_playwright() as pw:
                 check(not bad, f"every input and button has computed font-size >= 16px {bad}")
                 n = pg.evaluate("document.querySelectorAll('input, button').length")
                 check(n > 15, f"checked {n} controls")
+                check(pg.get_attribute('#viewSeg button[data-v="all"]', "aria-pressed") == "true", "chart starts on All")
                 # live update: change Rate B
                 pg.fill("#rB", "6"); pg.wait_for_timeout(120)
                 check("$2,086.44" in pg.inner_text("#cmp"), "typing Rate B 6 updates the readout (2,086.44)")
