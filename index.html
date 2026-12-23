@@ -201,12 +201,12 @@ tr.sub td { color: var(--muted); background: var(--bg); }
         <span class="hint">Taxes and insurance. Shown on its own line; it never changes principal or interest.</span>
       </div>
       <div class="ctl">
-        <span class="lbl" id="keepLbl">Rate B payment</span>
+        <span class="lbl" id="keepLbl">Rate B monthly payment</span>
         <div class="seg" role="group" aria-labelledby="keepLbl">
-          <button type="button" id="keepOff" aria-pressed="true">Its own</button>
-          <button type="button" id="keepOn" aria-pressed="false">Keep paying A's</button>
+          <button type="button" id="keepOff" aria-pressed="true">Pay the lower payment</button>
+          <button type="button" id="keepOn" aria-pressed="false">Put the difference toward principal</button>
         </div>
-        <span class="hint">Keeping Rate A's payment at the lower rate pays the loan off sooner.</span>
+        <span class="hint" id="keepHint"></span>
       </div>
     </aside>
 
@@ -346,8 +346,9 @@ function stateAt(s, m) {
     const p = read();
     const A = amortize(p.P, p.rA, p.yrs, { extra: p.ext });
     const Bown = amortize(p.P, p.rB, p.yrs, { extra: p.ext });
-    const B = p.keep ? amortize(p.P, p.rB, p.yrs, { pay: A.payment, extra: p.ext }) : Bown;
-    return { p, A, B, Bown, total: Math.max(p.yrs * 12, A.months, B.months) };
+    const gap = A.payment - Bown.payment;   // how much lower Rate B's payment is, per month
+    const B = p.keep && gap > 0.005 ? amortize(p.P, p.rB, p.yrs, { pay: A.payment, extra: p.ext }) : Bown;
+    return { p, A, B, Bown, gap, total: Math.max(p.yrs * 12, A.months, B.months) };
   }
 
   function cell(cls, html) { return `<div class="${cls || ""}">${html}</div>`; }
@@ -375,10 +376,22 @@ function stateAt(s, m) {
       row("Total paid", `<b>${usd0.format(A.totalPaid)}</b><small>P&amp;I only</small>`, `<b>${usd0.format(B.totalPaid)}</b><small>P&amp;I only</small>`, diffCell(B.totalPaid - A.totalPaid, usd0, true)) +
       row("Paid off", `<b>${A.stuck ? "never" : dateOf(A.months)}</b><small>${span(A.months)}</small>`, `<b>${B.stuck ? "never" : dateOf(B.months)}</b><small>${span(B.months)}</small>`,
         cell(B.months < A.months ? "pos" : B.months > A.months ? "neg" : "", `<b>${B.months === A.months ? "same" : (B.months < A.months ? "\u2212" : "+") + span(Math.abs(B.months - A.months))}</b>`));
-    const kb = $("keepBox"); kb.hidden = !p.keep;
-    if (p.keep) { const sooner = Bown.months - B.months, saved = Bown.totalInterest - B.totalInterest;
-      kb.innerHTML = `<span class="eyebrow">Keep paying Rate A's payment at Rate B</span>` +
-        `<p>Paying <b>${usd2.format(A.payment + p.ext)}</b> a month at ${p.rB}% instead of ${usd2.format(Bown.payment + p.ext)} pays the loan off <b>${span(Math.max(0, sooner))} sooner</b> (${dateOf(B.months)}) and saves <b>${usd0.format(Math.max(0, saved))}</b> in interest compared with Rate B's own schedule.</p>`; }
+    const gap = d.gap, lower = gap > 0.005, kb = $("keepBox"), hint = $("keepHint");
+    kb.hidden = !p.keep;
+    if (lower) {
+      hint.textContent = `At ${p.rB}% your payment is ${usd2.format(gap)} a month less than at ${p.rA}%. ` + (p.keep
+        ? `You are still paying the ${p.rA}% amount, so that ${usd2.format(gap)} goes toward principal every month.`
+        : `Choose "Put the difference toward principal" to keep paying the ${p.rA}% amount instead, so that ${usd2.format(gap)} goes toward principal every month.`);
+    } else {
+      hint.textContent = `At ${p.rB}% your payment is ${Math.abs(gap) < 0.005 ? "the same as" : usd2.format(-gap) + " a month more than"} the payment at ${p.rA}%, so there is no difference to put toward principal.`;
+    }
+    if (p.keep) {
+      kb.innerHTML = `<span class="eyebrow">Putting the difference toward principal</span>` + (lower
+        ? `<p>Each month you pay <b>${usd2.format(A.payment + p.ext)}</b> at ${p.rB}%, which is the ${p.rA}% amount. Rate B's own payment is ${usd2.format(Bown.payment + p.ext)}, so the extra <b>${usd2.format(gap)}</b> goes straight to principal. ` +
+          `The loan is paid off <b>${span(Math.max(0, Bown.months - B.months))} sooner</b> (${dateOf(B.months)}) and you save <b>${usd0.format(Math.max(0, Bown.totalInterest - B.totalInterest))}</b> in interest compared with paying Rate B's own payment. ` +
+          `The chart and table below now show this schedule for Rate B.</p>`
+        : `<p>There is nothing extra to put toward principal, because Rate B's payment is not lower than Rate A's. The chart and table below show Rate B's own schedule.</p>`);
+    }
     const dm = B.payment - A.payment;
     $("mbar").innerHTML = `<span class="a">A <b class="a">${usd0.format(A.payment)}</b></span><span>B <b>${usd0.format(B.payment)}</b></span><span class="${dm > 0.005 ? "neg" : ""}">${signed(dm, usd0)}/mo</span>`;
   }

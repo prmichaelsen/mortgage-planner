@@ -52,7 +52,22 @@ with sync_playwright() as pw:
                 pg.fill("#esc", "0")
                 pg.click("#keepOn"); pg.wait_for_timeout(120)
                 check(pg.is_visible("#keepBox") and "sooner" in pg.inner_text("#keepBox"), "keep-paying toggle shows payoff speedup")
+                kb = pg.inner_text("#keepBox")
+                check("$160.61" in kb and "goes straight to principal" in kb and "chart and table below now show" in kb and "$2,505.15" in kb,
+                      f"keep-paying sentence names the $160.61 difference and the chart: {kb[:90]!r}")
+                check("$160.61 a month less than at 7.8%" in pg.inner_text("#keepHint"), "hint with the switch on states the $160.61 difference")
                 pg.click("#keepOff"); pg.wait_for_timeout(120)
+                hint = pg.inner_text("#keepHint")
+                check("At 7.125% your payment is $160.61 a month less than at 7.8%." in hint, f"default hint states the $160.61 difference: {hint[:80]!r}")
+                check(not pg.is_visible("#keepBox"), "keep box is hidden with the switch off")
+                # Rate B not lower than Rate A: no negative extra payment
+                pg.fill("#rB", "8.5"); pg.wait_for_timeout(120)
+                check("more than" in pg.inner_text("#keepHint") and "-$" not in pg.inner_text("#keepHint"), "Rate B higher: hint says more, no negative amount")
+                pg.click("#keepOn"); pg.wait_for_timeout(120)
+                check("nothing extra" in pg.inner_text("#keepBox") and "-$" not in pg.inner_text("#keepBox"), "Rate B higher with switch on: nothing-extra sentence")
+                pg.fill("#rB", "7.8"); pg.wait_for_timeout(120)
+                check("the same as" in pg.inner_text("#keepHint"), "equal rates: hint says the same")
+                pg.click("#keepOff"); pg.fill("#rB", "7.125"); pg.wait_for_timeout(120)
                 # table: expand year 1 -> 12 monthly rows
                 pg.click("summary"); rows = pg.evaluate("document.querySelectorAll('#tbl tbody > tr:not(.sub)').length")
                 check(rows == 30, f"table has 30 year rows ({rows})")
