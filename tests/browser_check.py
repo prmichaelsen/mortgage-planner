@@ -50,6 +50,9 @@ with sync_playwright() as pw:
                 pg.fill("#ext", "0"); pg.fill("#esc", "400"); pg.wait_for_timeout(120)
                 check("$2,905.15" in pg.inner_text("#cmp"), "escrow adds to the monthly total only (2,905.15)")
                 pg.fill("#esc", "0")
+                r = pg.evaluate("""() => { const a = document.querySelector('#keepOff'), b = document.querySelector('#keepOn');
+                    return [a.type, b.type, a.checked, b.checked, b.getBoundingClientRect().top > a.getBoundingClientRect().bottom]; }""")
+                check(r == ["radio", "radio", True, False, True], f"keep switch is two stacked radios, lower payment selected {r}")
                 pg.click("#keepOn"); pg.wait_for_timeout(120)
                 check(pg.is_visible("#keepBox") and "sooner" in pg.inner_text("#keepBox"), "keep-paying toggle shows payoff speedup")
                 kb = pg.inner_text("#keepBox")

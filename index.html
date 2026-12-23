@@ -91,6 +91,13 @@ button:focus-visible { outline: 2px solid var(--balance); outline-offset: 2px; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--balance); color: var(--surface); }
 .seg.seg4 { grid-template-columns: repeat(4, 1fr); }
+.radios { display: grid; gap: 8px; }
+.radio { display: flex; align-items: flex-start; gap: 10px; font: 500 1rem/1.35 var(--font-body); color: var(--ink); cursor: pointer; }
+.radio input { appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 2px 0 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--bg); display: grid; place-content: center; cursor: pointer; font-size: 1rem; }
+.radio input::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--balance); transform: scale(0); transition: transform .12s; }
+.radio input:checked { border-color: var(--balance); }
+.radio input:checked::before { transform: scale(1); }
+.radio input:focus-visible { outline: 2px solid var(--balance); outline-offset: 2px; }
 
 .main { display: grid; gap: 20px; min-width: 0; }
 .main > * { min-width: 0; max-width: 100%; }
@@ -202,9 +209,9 @@ tr.sub td { color: var(--muted); background: var(--bg); }
       </div>
       <div class="ctl">
         <span class="lbl" id="keepLbl">Rate B monthly payment</span>
-        <div class="seg" role="group" aria-labelledby="keepLbl">
-          <button type="button" id="keepOff" aria-pressed="true">Pay the lower payment</button>
-          <button type="button" id="keepOn" aria-pressed="false">Put the difference toward principal</button>
+        <div class="radios" role="radiogroup" aria-labelledby="keepLbl">
+          <label class="radio"><input type="radio" name="keep" id="keepOff" checked><span>Pay the lower payment</span></label>
+          <label class="radio"><input type="radio" name="keep" id="keepOn"><span>Put the difference toward principal</span></label>
         </div>
         <span class="hint" id="keepHint"></span>
       </div>
@@ -468,12 +475,12 @@ function stateAt(s, m) {
   function press(group, on) { group.forEach(([el, v]) => el.setAttribute("aria-pressed", String(v === on))); }
   function draw() {
     D = compute(); renderReadout(D); drawChart(D); renderTable(D);
-    press([[$("keepOff"), false], [$("keepOn"), true]], S.keep);
+    $("keepOff").checked = !S.keep; $("keepOn").checked = S.keep;
     document.querySelectorAll("#viewSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === S.view)));
     try { const o = { keep: S.keep, view: S.view }; for (const k of FIELDS) o[k] = $(k).value; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
   }
-  $("keepOff").addEventListener("click", () => { S.keep = false; render(); });
-  $("keepOn").addEventListener("click", () => { S.keep = true; render(); });
+  $("keepOff").addEventListener("change", () => { S.keep = false; render(); });
+  $("keepOn").addEventListener("change", () => { S.keep = true; render(); });
   document.querySelectorAll("#viewSeg button").forEach(b => b.addEventListener("click", () => { S.view = b.dataset.v; render(); }));
   pair("bal", "money"); pair("yrs", "int"); pair("rA", "dec"); pair("rB", "dec"); pair("ext", "money"); pair("esc", "money");
   if (window.ResizeObserver) new ResizeObserver(() => { if (D) drawChart(D); }).observe($("chart").parentElement);
